@@ -1674,6 +1674,13 @@ void ratsr_idle_worker(dm_u16 dos_idle)
     ratsr_last_worker_bios_tick = (dm_u16)read_bios_ticks();
     if (!dos_idle)
         ++ratsr_ticks;
+    /* A timer tick can land while DOS is inside a call, e.g. a network
+     * redirector (EtherDFS) that is itself in the middle of a packet driver
+     * call. Packet drivers are not reentrant, so the timer path must not
+     * send or receive-process anything then; INT 28h (DOS idle) still runs
+     * the worker with dos_idle set. */
+    if (!dos_idle && *indos_flag)
+        return;
     if (session.active
         && (dm_u16)(ratsr_ticks - session.last_activity_tick)
             >= SESSION_IDLE_TICKS) {

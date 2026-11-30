@@ -107,6 +107,7 @@ middle of a chain would be unsafe.
 | Abort graphics transfer | timer-safe; no DOS handle or filesystem state |
 | File read/write | only from `INT 28h`, with critical-error flag clear |
 | Discovery | one bounded TTL-1 broadcast, only disconnected and interval due |
+| Timer entry while InDOS ≠ 0 | skipped entirely (no send, no receive processing) |
 | Allocation | forbidden while resident |
 | Direct execution | not implemented |
 
@@ -117,6 +118,17 @@ screen was copied and authenticated in one timer invocation.
 Graphics transactions read only the requested bounded block. EGA/VGA reads
 save the graphics-controller index/read-map state and restore it afterward.
 The transfer must complete sequentially and pass final CRC32.
+
+### Shared packet driver
+
+Packet drivers are generally not reentrant. Another resident client of the
+same driver (for example the EtherDFS network redirector) calls `send_pkt`
+from inside DOS, with InDOS set. A timer tick that lands in the middle of
+that call must not enter the driver again, so the timer worker returns
+immediately while InDOS is non-zero; the `INT 28h` DOS-idle entry still runs
+the worker at the command prompt. During long DOS operations (e.g. a large
+copy over EtherDFS) the agent therefore does not answer until DOS is idle.
+The resident diagnostics wire format does not change.
 
 ## DOS file calls
 
