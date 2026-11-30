@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from dos_mcp.agent_server import UdpAgentServer
-from dos_mcp.backends.udp import UdpBackend
+from dos_mcp.backends.udp import AgentOperationError, UdpBackend
 from dos_mcp.models import (
     Capabilities,
     Cursor,
@@ -24,7 +24,8 @@ KEY = bytes.fromhex("00112233445566778899aabbccddeeff")
 
 
 class FakeBackend:
-    def __init__(self) -> None:
+    def __init__(self, *, backend_name: str = "fake") -> None:
+        self.backend_name = backend_name
         self.key_calls: list[dict[str, Any]] = []
         self.files = {"SOURCE.BIN": bytes(range(256)) * 10}
         self.upload_calls: list[dict[str, Any]] = []
@@ -34,7 +35,7 @@ class FakeBackend:
         return MachineStatus(
             connected=True,
             phase="observe_ready",
-            backend="fake",
+            backend=self.backend_name,
             transport="memory",
             identity="fake-dos",
             operating_system="DOS 6.22",
@@ -134,8 +135,9 @@ class RunningServer:
         *,
         key: bytes = KEY,
         drop_first_response: bool = False,
+        backend_name: str = "fake",
     ) -> None:
-        self.backend = FakeBackend()
+        self.backend = FakeBackend(backend_name=backend_name)
         self.server = UdpAgentServer(
             self.backend,
             key=key,
@@ -311,5 +313,35 @@ def test_udp_backend_does_not_replay_a_key_after_lost_receipt(monkeypatch) -> No
             assert running.server._session is session
             assert backend.get_status().connected
             assert running.server._session is not session
+        finally:
+            backend.close()
+
+def test_old_udp_agent_rejects_entire_extended_key_batch() -> None:
+    with RunningServer() as running:
+        backend = UdpBackend(target=running.server.address, key=KEY)
+        try:
+            with pytest.raises(AgentOperationError, match="upgrade the DOS agent"):
+                backend.send_keys(
+                    text="partial", keys=("ENTER", "ALT_F"),
+                    inter_key_delay_ms=0, settle_ms=0,
+                )
+            assert running.backend.key_calls == []
+            receipt = backend.send_keys(
+                text="legacy", keys=("CTRL_C", "CTRL_D"), inter_key_delay_ms=0, settle_ms=0,
+            )
+            assert receipt.keys == ("CTRL_C", "CTRL_D")
+        finally:
+            backend.close()
+
+
+def test_updated_udp_agent_accepts_extended_key_batch() -> None:
+    with RunningServer(backend_name="linux-terminal") as running:
+        backend = UdpBackend(target=running.server.address, key=KEY)
+        try:
+            receipt = backend.send_keys(
+                text="", keys=("ENTER", "ALT_F12", "CTRL_A"),
+                inter_key_delay_ms=0, settle_ms=0,
+            )
+            assert receipt.keys == ("ENTER", "ALT_F12", "CTRL_A")
         finally:
             backend.close()

@@ -25,8 +25,22 @@ int main(void)
     char command[128];
     unsigned length = 0;
     int graphics_mode = 0;
+    unsigned enhanced_words = 0;
+    volatile unsigned short __far *ticks =
+        (volatile unsigned short __far *)MK_FP(0x40, 0x6C);
+    volatile unsigned char __far *indos;
+    unsigned busy_armed_at = 0;
+    int busy_armed = 0;
+    union REGS indos_call;
+    struct SREGS indos_segs;
+
     int issue_dos_idle = 1;
     int force_invalid_cursor = 0;
+
+    indos_call.h.ah = 0x34;
+    segread(&indos_segs);
+    intdosx(&indos_call, &indos_call, &indos_segs);
+    indos = (volatile unsigned char __far *)MK_FP(indos_segs.es, indos_call.x.bx);
 
     puts("RA-TSR integration host");
     fputs("TSRHOST> ", stdout);
@@ -35,7 +49,19 @@ int main(void)
         unsigned key;
         unsigned char ascii;
 
-        if (!_bios_keybrd(_KEYBRD_READY)) {
+        if (busy_armed && (unsigned)(*ticks - busy_armed_at) >= 5) {
+            unsigned start = *ticks;
+            unsigned char saved = *indos;
+
+            /* Simulate a DOS call from which INT 28h is not invoked. */
+            busy_armed = 0;
+            *indos = 1;
+            while ((unsigned)(*ticks - start) < 30) {
+                /* Hardware timer and packet IRQs are still enabled. */
+            }
+            *indos = saved;
+        }
+        if (!_bios_keybrd(enhanced_words ? _NKEYBRD_READY : _KEYBRD_READY)) {
             union REGS input;
             union REGS output;
 
@@ -49,6 +75,13 @@ int main(void)
             }
             continue;
         }
+        if (enhanced_words) {
+            key = _bios_keybrd(_NKEYBRD_READ);
+            printf(" WORD:%04X", key);
+            fflush(stdout);
+            --enhanced_words;
+            continue;
+        }
         key = _bios_keybrd(_KEYBRD_READ);
         ascii = (unsigned char)key;
         if (ascii == 13) {
@@ -56,7 +89,12 @@ int main(void)
             putchar('\n');
             if (stricmp(command, "EXIT") == 0)
                 break;
-            if (stricmp(command, "CUT1C") == 0) {
+            if (stricmp(command, "BUSY") == 0) {
+                busy_armed_at = *ticks;
+                busy_armed = 1;
+            } else if (stricmp(command, "MODKEYS") == 0) {
+                enhanced_words = 6;
+            } else if (stricmp(command, "CUT1C") == 0) {
                 if (!saved_int1c) {
                     saved_int1c = _dos_getvect(0x1C);
                     _dos_setvect(0x1C, suppress_int1c);

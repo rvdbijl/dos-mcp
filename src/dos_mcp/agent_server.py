@@ -41,7 +41,7 @@ from .protocol import (
     fragment_message,
     reassemble_packets,
 )
-from .protocol.constants import MAX_DATAGRAM
+from .protocol.constants import MAX_DATAGRAM, MODIFIER_KEY_AGENT_VERSION
 from .protocol.errors import encode_error
 from .protocol.packet import HEADER_SIZE
 
@@ -486,9 +486,12 @@ def _status_message(status: MachineStatus) -> StatusMessage:
         "awaiting_approval": Phase.AWAITING_APPROVAL,
         "host_unresponsive": Phase.HOST_UNRESPONSIVE,
     }.get(status.phase, Phase.OBSERVE_READY)
+    # The bundled Linux terminal agent implements the extended key table.
+    # Do not advertise it for other backends with unverified key support.
+    agent_version = MODIFIER_KEY_AGENT_VERSION if status.backend == "linux-terminal" else (0, 1)
     return StatusMessage(
-        agent_major=0,
-        agent_minor=1,
+        agent_major=agent_version[0],
+        agent_minor=agent_version[1],
         dos_major=0,
         dos_minor=0,
         cpu_class=0xFF,

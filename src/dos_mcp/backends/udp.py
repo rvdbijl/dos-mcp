@@ -49,7 +49,7 @@ from dos_mcp.protocol import (
     fragment_message,
     reassemble_packets,
 )
-from dos_mcp.protocol.constants import KEY_NAMES, MAX_DATAGRAM
+from dos_mcp.protocol.constants import KEY_NAMES, MAX_DATAGRAM, MODIFIER_KEY_AGENT_VERSION, KeyCode
 from dos_mcp.protocol.errors import decode_error
 
 
@@ -104,7 +104,7 @@ class UdpBackend(Backend):
         self._session_key: bytes | None = None
         self._request_id = secrets.randbelow(0xFFFF) or 1
         self._closed = False
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     def get_status(self) -> MachineStatus:
         message = StatusMessage.decode(self._request(Opcode.GET_STATUS))
@@ -366,7 +366,17 @@ class UdpBackend(Backend):
             keys=encoded_keys,
             inter_key_delay_ms=inter_key_delay_ms,
         )
-        response = KeyResponse.decode(self._request(Opcode.SEND_KEYS, request.encode()))
+        payload = request.encode()
+        with self._lock:
+            if any(key > KeyCode.CTRL_D for key in encoded_keys):
+                # Check before sending any part of a mixed batch, and keep
+                # preflight and mutation in the same authenticated session.
+                status = StatusMessage.decode(self._request(Opcode.GET_STATUS))
+                if (status.agent_major, status.agent_minor) < MODIFIER_KEY_AGENT_VERSION:
+                    raise AgentOperationError(
+                        "Target does not support extended modifier keys; upgrade the DOS agent"
+                    )
+            response = KeyResponse.decode(self._request(Opcode.SEND_KEYS, payload))
         if settle_ms:
             time.sleep(settle_ms / 1000)
         return KeyReceipt(

@@ -110,7 +110,7 @@ def main() -> None:
     content = b"small-transfer"
     try:
         status = backend.get_status()
-        assert status.agent_version == "0.5"
+        assert status.agent_version == "0.6"
         capabilities = backend.get_capabilities()
         if status.phase != "observe_ready":
             raise AssertionError(f"unexpected TSR phase: {status.phase}")
@@ -149,6 +149,30 @@ def main() -> None:
         if not any("DOS version" in row for row in after.text):
             raise AssertionError("VER output was not captured through the TSR")
 
+        type_all(backend, "BUSY", enter=True)
+        saved_timeout, saved_retries = backend._timeout, backend._retries
+        backend._timeout, backend._retries = 0.2, 0
+        try:
+            backend._request(Opcode.PING, b"during-busy")
+        except TimeoutError:
+            pass
+        else:
+            raise AssertionError("timer processed a request while InDOS was set")
+        finally:
+            backend._timeout, backend._retries = saved_timeout, saved_retries
+        assert backend._request(Opcode.PING, b"after-busy") == b"after-busy"
+        assert backend.get_resident_diagnostics().version == 2
+        print("PASS: timer defers work while InDOS is set; v2 diagnostics still decode")
+        type_all(backend, "MODKEYS", enter=True)
+        requested = ("ALT_F", "CTRL_A", "SHIFT_F4", "ALT_F12", "CTRL_F12", "ALT_0")
+        receipt = backend.send_keys(
+            text="", keys=requested, inter_key_delay_ms=0, settle_ms=300
+        )
+        assert receipt.accepted_keys == 6, receipt
+        words = " ".join(backend.capture_screen().text)
+        for value in ("2100", "1E01", "5700", "8C00", "8A00", "8100"):
+            assert f"WORD:{value}" in words, words.strip()
+        print("PASS: enhanced BIOS read returned the six expected key words")
         type_all(backend, "BADC", enter=True)
         hidden_cursor = backend.capture_screen().cursor
         if hidden_cursor.visible or hidden_cursor.row or hidden_cursor.column:

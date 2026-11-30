@@ -25,6 +25,13 @@ Operations:
 | 15–17 | `GRAPHICS_BEGIN/BLOCK/END` | RA-TSR and capable simulator |
 | 18 | `GET_DIAGNOSTICS` | RA-TSR commissioning |
 
+Named key codes 1–27 retain their existing meaning. For the additional
+modifier combinations in [MCP tools](mcp-tools.md), a client must first
+verify that `GET_STATUS` reports agent version 0.6 or later in the same
+session. The packet layout and capability bitmask are unchanged. An older
+agent can accept the prefix of a mixed key batch before it reaches an
+unrecognized code, so reject unsupported combinations before sending.
+
 ## Datagram envelope
 
 All integers are little-endian. The fixed header is 20 bytes:

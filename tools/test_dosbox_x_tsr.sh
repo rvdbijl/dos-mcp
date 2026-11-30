@@ -79,7 +79,7 @@ grep -Fq 'using MTCPCFG C:\MTCP.CFG' "$build_dir/TSR.LOG"
 grep -Fq 'root ALL, access RW' "$build_dir/TSR.LOG"
 grep -Fq 'WARNING: UNRESTRICTED FILE ACCESS - ALL DOS DRIVES EXPOSED.' \
     "$build_dir/TSR.LOG"
-grep -Fq 'RA-TSR 0.5 loading "DOSBOX-TSR" at 10.0.2.15:21300' \
+grep -Fq 'RA-TSR 0.6 loading "DOSBOX-TSR" at 10.0.2.15:21300' \
     "$build_dir/ZERO.LOG"
 grep -Fq 'memory: resident' "$build_dir/QUERY.LOG"
 grep -Fq 'guard 1' "$build_dir/QUERY.LOG"
