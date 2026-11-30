@@ -74,6 +74,26 @@ int main(void)
                 force_invalid_cursor = 1;
             } else if (stricmp(command, "GOODC") == 0) {
                 force_invalid_cursor = 0;
+            } else if (stricmp(command, "TEXT50") == 0) {
+                union REGS input;
+                union REGS output;
+                unsigned short __far *video =
+                    (unsigned short __far *)MK_FP(0xB800, 0);
+                unsigned row;
+
+                input.x.ax = 0x0003;
+                int86(0x10, &input, &output);
+                input.x.ax = 0x1112;  /* VGA ROM 8x8 font; 50 rows. */
+                input.x.bx = 0;
+                int86(0x10, &input, &output);
+                for (row = 0; row < 50; ++row)
+                    video[row * 80 + 79] = 0x1E30 + row % 10;
+                input.x.ax = 0x0200;
+                input.x.bx = 0;
+                input.x.dx = 0x314F;  /* zero-based row 49, column 79 */
+                int86(0x10, &input, &output);
+                length = 0;
+                continue;
             } else if (stricmp(command, "GFX13") == 0) {
                 union REGS input;
                 union REGS output;

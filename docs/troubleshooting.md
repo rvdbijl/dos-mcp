@@ -251,3 +251,13 @@ At the `RAGENT` shell, type `EXIT`, or hold Ctrl+Alt and press Esc. For the
 resident endpoint, return to DOS and run `RA-TSR /U`. If a foreground child
 or application cannot return control, use the emulator or physical machine's
 local controls.
+
+
+## UDP requests time out after the DOS agent restarts
+
+The bridge automatically renews an expired UDP session once for status,
+capabilities, diagnostics, ping, or text capture. Keyboard and file or
+graphics transfer requests are not replayed across sessions: a lost reply
+can mean the operation already ran. Check the screen or destination before
+reissuing an uncertain operation. The next request can establish a fresh
+session without restarting the bridge.

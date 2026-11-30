@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import socket
 import time
 from contextlib import suppress
@@ -73,6 +74,10 @@ def check_memory(backend: UdpBackend, label: str) -> None:
         return
     if diagnostics.version != 2:
         raise AssertionError("unsupported resident memory diagnostics")
+    if diagnostics.stack_size != int(os.environ.get("EXPECTED_STACK_SIZE", "32768")):
+        raise AssertionError(f"unexpected private stack capacity: {diagnostics.stack_size}")
+    if not 0 < diagnostics.stack_used < diagnostics.stack_size - 32:
+        raise AssertionError("private stack high-water mark is outside the safe range")
     print(
         f"MEM {label}: {diagnostics.resident_paragraphs * 16} bytes resident, "
         f"stack {diagnostics.stack_used}/{diagnostics.stack_size}, "
@@ -105,7 +110,7 @@ def main() -> None:
     content = b"small-transfer"
     try:
         status = backend.get_status()
-        assert status.agent_version == "0.4"
+        assert status.agent_version == "0.5"
         capabilities = backend.get_capabilities()
         if status.phase != "observe_ready":
             raise AssertionError(f"unexpected TSR phase: {status.phase}")
@@ -171,6 +176,17 @@ def main() -> None:
         check_memory(backend, "watchdog")
 
         type_all(backend, "NO28", enter=True)
+        type_all(backend, "TEXT50", enter=True)
+        assert backend.get_capabilities().screen_rows == 50
+        # Exercise all 32 fragments using the ordinary retry budget and
+        # timer-only delivery; no INT 28h calls accelerate the response.
+        backend._timeout = 0.35
+        tall = backend.capture_screen()
+        backend._timeout = 5.0
+        assert (tall.columns, tall.rows) == (80, 50)
+        assert "".join(row[-1] for row in tall.text) == "0123456789" * 5
+        assert all(row[-1] == 0x1E for row in tall.attributes)
+        assert (tall.cursor.row, tall.cursor.column) == (49, 79)
         type_all(backend, "GFX13", enter=True)
         time.sleep(0.2)
         begun = GraphicsBeginResponse.decode(
@@ -196,6 +212,7 @@ def main() -> None:
         ):
             raise AssertionError("VGA mode 13h framebuffer capture failed")
         type_all(backend, "TEXT", enter=True)
+        assert backend.capture_screen().rows == 25
         type_all(backend, "YES28", enter=True)
         time.sleep(0.2)
         check_memory(backend, "graphics")

@@ -18,7 +18,9 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-make -C "$repo_root/dos" WATCOM="$watcom_root" all
+stack_size="${RATSR_STACK_SIZE:-32768}"
+make -C "$repo_root/dos" WATCOM="$watcom_root" RATSR_STACK_SIZE="$stack_size" all
+export EXPECTED_STACK_SIZE="$stack_size"
 if [[ -n "${TSR_BINARY:-}" ]]; then
     cp -- "$TSR_BINARY" "$build_dir/RA-TSR.EXE"
 fi
@@ -77,7 +79,8 @@ grep -Fq 'using MTCPCFG C:\MTCP.CFG' "$build_dir/TSR.LOG"
 grep -Fq 'root ALL, access RW' "$build_dir/TSR.LOG"
 grep -Fq 'WARNING: UNRESTRICTED FILE ACCESS - ALL DOS DRIVES EXPOSED.' \
     "$build_dir/TSR.LOG"
-grep -Fq 'RA-TSR 0.4 loading "DOSBOX-TSR" at 10.0.2.15:21300' \
+grep -Fq 'RA-TSR 0.5 loading "DOSBOX-TSR" at 10.0.2.15:21300' \
     "$build_dir/ZERO.LOG"
 grep -Fq 'memory: resident' "$build_dir/QUERY.LOG"
+grep -Fq 'guard 1' "$build_dir/QUERY.LOG"
 grep -q "RA-TSR unloaded" "$build_dir/ZERO-U.LOG"
