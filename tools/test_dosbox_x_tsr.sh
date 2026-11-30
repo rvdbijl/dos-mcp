@@ -24,6 +24,9 @@ export EXPECTED_STACK_SIZE="$stack_size"
 if [[ -n "${TSR_BINARY:-}" ]]; then
     cp -- "$TSR_BINARY" "$build_dir/RA-TSR.EXE"
 fi
+if [[ -n "${TSR_CORE_BINARY:-}" ]]; then
+    cp -- "$TSR_CORE_BINARY" "$build_dir/RA-RES.EXE"
+fi
 cp -- "$repo_root/dos/tests/mtcp-dosbox.cfg" "$build_dir/MTCP.CFG"
 
 if [[ -n "$packet_driver" ]]; then

@@ -22,11 +22,17 @@ refuse if a later TSR owns one of its interrupt vectors or a transfer is active.
 The query shows INT 08h/1Ch/28h, watchdog fallback, packet receive/drop/send,
 last-activity, and PIC-mask counters for diagnosing difficult applications.
 
-RA-TSR normally works from the BIOS INT 1Ch tick. Its INT 08h watchdog chains
-the BIOS first and supplies one bounded non-DOS worker step if an application
-replaces INT 1Ch without chaining. It cannot remain reachable if an application
-masks IRQ0 or the Ethernet IRQ, disables interrupts, or replaces INT 08h without
-chaining.
+RA-TSR chains the BIOS INT 08h handler first, then runs one bounded non-DOS
+worker step when DOS is not busy. INT 1Ch is counted for diagnostics. The
+agent cannot remain reachable if an application masks IRQ0 or the Ethernet
+IRQ, disables interrupts, or replaces INT 08h without chaining.
+
+     COPY RA-RES.EXE RA-RES.32K
+     COPY RA-RES4K.EXE RA-RES.EXE
+
+Use STARTTSR as usual. Query with RA-TSR and check the private stack's
+high-water mark and guard under typical workloads. To switch back, unload
+and copy RA-RES.32K over RA-RES.EXE. Keep 32 KiB if unsure.
 
 RAGENT.EXE is the foreground alternative. It also reads IPADDR and PACKETINT
 from MTCPCFG when those command-line positions are omitted or '-':

@@ -62,7 +62,7 @@ frame is dropped.
 The stock build uses a guarded 32 KiB private stack and retains the exact
 linker-derived PSP extent. A custom build can use an even byte count from
 4,096 to 32,768, for example `make -C dos WATCOM=/path/to/watcom
-RATSR_STACK_SIZE=4096 all`. The setting changes `RA-RES.EXE`, not the
+RATSR_STACK_SIZE=4096 tsr-core`. The setting changes `RA-RES.EXE`, not the
 loader or its startup stack. Check capacity, guard and high-water use with
 `RA-TSR` after representative work on the target PC before relying on a
 smaller stack.

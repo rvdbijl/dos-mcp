@@ -128,11 +128,17 @@ The packet-driver receive callback is an assembly producer only. It offers a
 fixed 1,518-byte buffer, records the completed length, and returns. It never
 parses a request or calls DOS.
 
-The shipped core uses a 32 KiB private stack. For a memory-constrained
-target, build with `make -C dos WATCOM=/path/to/watcom RATSR_STACK_SIZE=4096 bin`
-and keep the new `RA-RES.EXE` with its matching loader. The setting accepts
-even byte counts from 4,096 through 32,768. It is a build setting, not a DOS
-startup switch. Verify the guard and high-water mark on the target PC.
+The release bundle ships a 32 KiB default core (`RA-RES.EXE`) and a
+4 KiB alternative (`RA-RES4K.EXE`). Both use the same `RA-TSR.EXE` loader.
+To use the alternative, unload with `STOPTSR`, back up `RA-RES.EXE`, then
+copy `RA-RES4K.EXE` over `RA-RES.EXE` and restart as usual. Check the guard
+and high-water mark under typical workloads before relying on the smaller core.
+
+To build a custom core, use
+`make -C dos WATCOM=/path/to/watcom RATSR_STACK_SIZE=8192 tsr-core`.
+Use the resulting `dos/build/RA-RES.EXE` with the matching loader. Valid
+values are even byte counts from 4,096 through 32,768. The `bin` release
+target always packages both standard variants instead of using a custom size.
 
 The resident worker runs from two entries on one private stack. `INT 08h`
 first invokes the saved BIOS timer and then, after the BIOS has acknowledged

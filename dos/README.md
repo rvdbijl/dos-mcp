@@ -47,10 +47,12 @@ make -C dos WATCOM=/path/to/watcom bin
 ```
 
 This refreshes the repository-root `bin/` directory with `RAGENT.EXE`,
-`RA-TSR.EXE`, `PROTOCHK.EXE`, `CFGCHK.EXE`, a SHA-256 manifest, an editable
+`RA-TSR.EXE`, the default 32 KiB `RA-RES.EXE`, the optional 4 KiB
+`RA-RES4K.EXE`, `PROTOCHK.EXE`, `CFGCHK.EXE`, a SHA-256 manifest, an editable
 `MTCP.CFG`, DOS-readable instructions, and safe load/unload batch files.
 `TSRHOST.EXE` is intentionally excluded because it is only an emulator test
 fixture. No third-party packet driver or working site credential is bundled.
+See [RA-TSR](../docs/tsr.md#resident-execution-model) for switching cores.
 
 ## mTCP configuration reuse
 

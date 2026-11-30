@@ -3,6 +3,7 @@ WCL := $(WATCOM)/binl64/wcl
 WASM := $(WATCOM)/binl64/wasm
 DOS_INCLUDE := $(WATCOM)/h
 BUILD := build
+BUILD_4K = $(BUILD)/4k
 # Private resident stack, distinct from the DOS startup stack (-k2048).
 RATSR_STACK_SIZE ?= 32768
 BIN := ../bin
@@ -70,14 +71,20 @@ tsr-test-host: | $(BUILD)
 	$(WCL_ENV) $(WCL) -q -0 -ms -os -s -wx \
 		-fe=$(BUILD)/TSRHOST.EXE tests/tsr_host.c
 
-bin: all
+# The release bundle always ships both variants with the same loader.
+bin:
+	$(MAKE) RATSR_STACK_SIZE=32768 all
+	$(MAKE) BUILD="$(BUILD_4K)" RATSR_STACK_SIZE=4096 tsr-core
 	mkdir -p $(BIN)
 	cp $(BUILD)/RAGENT.EXE $(BUILD)/RA-TSR.EXE $(BUILD)/RA-RES.EXE \
 		$(BUILD)/PROTOCHK.EXE $(BUILD)/CFGCHK.EXE $(BIN)/
+	cp $(BUILD_4K)/RA-RES.EXE $(BIN)/RA-RES4K.EXE
 	cp $(BUNDLE)/README.TXT $(BUNDLE)/MTCP.CFG \
 		$(BUNDLE)/STARTTSR.BAT $(BUNDLE)/STOPTSR.BAT $(BIN)/
-	cd $(BIN) && sha256sum RAGENT.EXE RA-TSR.EXE RA-RES.EXE PROTOCHK.EXE CFGCHK.EXE \
+	cd $(BIN) && sha256sum RAGENT.EXE RA-TSR.EXE RA-RES.EXE RA-RES4K.EXE \
+		PROTOCHK.EXE CFGCHK.EXE \
 		> MANIFEST.SHA256
 
 clean:
-	rm -f $(BUILD)/*.EXE $(BUILD)/*.obj
+	rm -f $(BUILD)/*.EXE $(BUILD)/*.obj $(BUILD_4K)/*.EXE $(BUILD_4K)/*.obj \
+		$(BUILD_4K)/RA-RES.MAP
