@@ -65,6 +65,16 @@ class AgentOperationError(RuntimeError):
 MAX_FILE_SIZE = 1_048_576
 MAX_GRAPHICS_SIZE = 262_144
 TRANSFER_BLOCK_SIZE = 900
+# RA-TSR can send 32 fragments, one per 18.2 Hz timer tick when DOS
+# does not issue INT 28h. Allow a full response even in that case.
+TEXT_CAPTURE_TIMEOUT = 2.5
+SESSION_REPLAY_OPCODES = frozenset({
+    Opcode.PING,
+    Opcode.GET_STATUS,
+    Opcode.GET_CAPABILITIES,
+    Opcode.GET_DIAGNOSTICS,
+    Opcode.CAPTURE_TEXT_SCREEN,
+})
 
 
 class UdpBackend(Backend):
@@ -372,20 +382,37 @@ class UdpBackend(Backend):
         self._closed = True
         self._socket.close()
 
-    def _request(self, opcode: Opcode, payload: bytes = b"") -> bytes:
+    def _request(
+        self, opcode: Opcode, payload: bytes = b"", *, require_session: bool = False
+    ) -> bytes:
         with self._lock:
             self._ensure_open()
-            if self._session_key is None:
+            renewed = self._session_key is None
+            if renewed:
+                if require_session:
+                    raise AgentOperationError("DOS transfer session is no longer available")
                 self._handshake()
-            self._request_id = (self._request_id + 1) & 0xFFFF or 1
-            packets = fragment_message(
-                kind=MessageKind.REQUEST,
-                opcode=opcode,
-                session_id=self._session_id,
-                request_id=self._request_id,
-                payload=payload,
-            )
-            return self._exchange(packets, self._session_key)
+            while True:
+                self._request_id = (self._request_id + 1) & 0xFFFF or 1
+                packets = fragment_message(
+                    kind=MessageKind.REQUEST,
+                    opcode=opcode,
+                    session_id=self._session_id,
+                    request_id=self._request_id,
+                    payload=payload,
+                )
+                try:
+                    return self._exchange(packets, self._session_key)
+                except TimeoutError:
+                    # A lost response and a lost session look the same.
+                    # Never replay keyboard, file, or transfer requests
+                    # outside the original session's duplicate cache.
+                    self._session_key = None
+                    self._session_id = 0
+                    if renewed or require_session or opcode not in SESSION_REPLAY_OPCODES:
+                        raise
+                    self._handshake()
+                    renewed = True
 
     def _handshake(self) -> None:
         client_nonce = secrets.randbits(32)
@@ -422,13 +449,16 @@ class UdpBackend(Backend):
     ) -> tuple[bytes, Packet]:
         encoded = tuple(_dos_transport_datagram(packet.encode(key)) for packet in packets)
         expected = packets[0]
+        timeout = self._timeout
+        if expected.opcode is Opcode.CAPTURE_TEXT_SCREEN:
+            timeout = max(timeout, TEXT_CAPTURE_TIMEOUT)
         received: dict[int, Packet] = {}
         ignored = 0
         last_ignored = ""
         for _ in range(self._retries + 1):
             for datagram in encoded:
                 self._socket.sendto(datagram, self.target)
-            deadline = time.monotonic() + self._timeout
+            deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
                 self._socket.settimeout(max(0.001, deadline - time.monotonic()))
                 try:
@@ -507,10 +537,12 @@ class UdpBackend(Backend):
         return bytes(output), rolling_crc
 
     def _abort_transfer(self, transfer_id: int) -> None:
+        # Don't send an old transfer ID via a new handshake for cleanup.
         with suppress(OSError, RuntimeError, TimeoutError):
             self._request(
                 Opcode.FILE_ABORT,
                 TransferEndRequest(transfer_id).encode(),
+                require_session=True,
             )
 
 

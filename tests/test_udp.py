@@ -18,7 +18,7 @@ from dos_mcp.models import (
     MachineStatus,
     TextScreen,
 )
-from dos_mcp.protocol import OPEN_MODE_KEY
+from dos_mcp.protocol import OPEN_MODE_KEY, Opcode
 
 KEY = bytes.fromhex("00112233445566778899aabbccddeeff")
 
@@ -261,5 +261,55 @@ def test_udp_backend_with_wrong_key_times_out() -> None:
         try:
             with pytest.raises(TimeoutError, match="HELLO"):
                 backend.get_status()
+        finally:
+            backend.close()
+
+
+def test_udp_backend_renews_session_after_agent_restart() -> None:
+    with RunningServer() as running:
+        backend = UdpBackend(
+            target=running.server.address,
+            key=KEY,
+            timeout=0.05,
+            retries=1,
+        )
+        try:
+            assert backend.get_status().connected is True
+            # A restarted or reloaded agent forgets the session and silently
+            # drops requests that carry the old session id.
+            running.server._session = None
+            status = backend.get_status()
+        finally:
+            backend.close()
+
+    assert status.connected is True
+
+def test_udp_backend_does_not_replay_a_key_after_lost_receipt(monkeypatch) -> None:
+    with RunningServer() as running:
+        backend = UdpBackend(target=running.server.address, key=KEY, timeout=0.05, retries=1)
+        try:
+            assert backend.get_status().connected
+            session = running.server._session
+            assert session is not None
+            # Old-session retransmission must hit the agent's dedupe cache,
+            # but neither copy of the receipt reaches the bridge.
+            with monkeypatch.context() as patch:
+                original_send = UdpAgentServer._send_response
+
+                def drop_key_receipts(server, session, opcode, request_id, payload, **kwargs):
+                    if opcode is Opcode.SEND_KEYS:
+                        patch.setattr(server, "_drop_first_response", True)
+                        patch.setattr(server, "_dropped_response", False)
+                    original_send(server, session, opcode, request_id, payload, **kwargs)
+
+                patch.setattr(UdpAgentServer, "_send_response", drop_key_receipts)
+                patch.setattr(UdpAgentServer, "_send_cached", lambda *_: None)
+                with pytest.raises(TimeoutError):
+                    backend.send_keys(text="X", keys=(), inter_key_delay_ms=0, settle_ms=0)
+
+            assert len(running.server.backend.key_calls) == 1
+            assert running.server._session is session
+            assert backend.get_status().connected
+            assert running.server._session is not session
         finally:
             backend.close()
