@@ -55,7 +55,20 @@ idle_active     DB      ?
 ; Packet decoding and response encoding each use roughly 1 KiB of bounded
 ; automatic storage and are nested below the worker.  Leave ample headroom for
 ; the DOS/BIOS wrappers used by file and keyboard operations.
+        IFNDEF  RATSR_STACK_SIZE
 RATSR_STACK_SIZE EQU    32768
+        ENDIF
+        ; Keep the guard and worst-case headroom intact, and stay within
+        ; the original DGROUP budget. The private SP must be word-aligned.
+        IF RATSR_STACK_SIZE LT 4096
+        .ERR
+        ENDIF
+        IF RATSR_STACK_SIZE GT 32768
+        .ERR
+        ENDIF
+        IF (RATSR_STACK_SIZE MOD 2) NE 0
+        .ERR
+        ENDIF
 RATSR_STACK_FILL EQU    0A5h
 resident_stack  DB      RATSR_STACK_SIZE DUP (?)
 resident_top    LABEL   WORD

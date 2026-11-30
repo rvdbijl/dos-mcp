@@ -102,9 +102,11 @@ PicoMEM/PicoMEM2 code remains intentionally unimplemented.
 ### Real hardware
 
 - Open Watcom/runtime behavior matches DOSBox across target CPUs.
-- The current DOSBox-X build uses a guarded 32 KiB private stack and exact
-  linker-derived retention (about 74 KiB including the PSP); physical-PC
-  high-water measurements remain to be collected before reducing the stack.
+- The stock DOS build keeps a guarded 32 KiB stack and exact linker-derived
+  retention. A 4 KiB build saved 28 KiB on the contributor's Pentium, where
+  observed high-water use peaked at 322 bytes. Validate smaller stacks with
+  other CPUs, drivers, memory managers and interrupt chains before changing
+  the default.
 - Packet-driver transmit downcalls are safe from the selected deferred context
   on representative drivers.
 - BIOS Data Area offsets and `INT 28h`/critical-error conventions match

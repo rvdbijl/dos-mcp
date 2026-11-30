@@ -3,6 +3,8 @@ WCL := $(WATCOM)/binl64/wcl
 WASM := $(WATCOM)/binl64/wasm
 DOS_INCLUDE := $(WATCOM)/h
 BUILD := build
+# Private resident stack, distinct from the DOS startup stack (-k2048).
+RATSR_STACK_SIZE ?= 32768
 BIN := ../bin
 BUNDLE := bundle
 
@@ -11,7 +13,7 @@ WCL_ENV = WATCOM=$(WATCOM) \
 	EDPATH=$(WATCOM)/eddat \
 	INCLUDE=$(DOS_INCLUDE)
 
-.PHONY: all clean proto-test config-test receiver-test agent tsr tsr-loader tsr-core tsr-test-host bin
+.PHONY: all clean proto-test config-test receiver-test agent tsr tsr-loader tsr-core tsr-test-host bin FORCE
 
 all: proto-test config-test receiver-test agent tsr tsr-test-host
 
@@ -42,8 +44,11 @@ agent: $(BUILD)/dmpacket_rx.obj | $(BUILD)
 		agent/ragent.c agent/dmconfig.c agent/dmproto.c agent/dmpacket.c \
 		$(BUILD)/dmpacket_rx.obj agent/dmnet.c
 
-$(BUILD)/ratsr_hooks.obj: agent/ratsr_hooks.asm | $(BUILD)
-	$(WCL_ENV) $(WASM) -q -fo=$@ $<
+# Reassemble so switching stack sizes in the same build directory is safe.
+$(BUILD)/ratsr_hooks.obj: agent/ratsr_hooks.asm FORCE | $(BUILD)
+	$(WCL_ENV) $(WASM) -q "-dRATSR_STACK_SIZE=$(RATSR_STACK_SIZE)" -fo=$@ $<
+
+FORCE:
 
 tsr: tsr-loader tsr-core
 

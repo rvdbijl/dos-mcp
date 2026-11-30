@@ -43,7 +43,7 @@ i.e. after the BIOS has acknowledged IRQ0. On every tick it:
 - saves all general/segment registers and loads resident DGROUP;
 - if a worker is already active, counts a busy skip and returns;
 - saves the interrupted `SS:SP` and switches atomically to the private
-  32 KiB resident stack;
+  private resident stack (32 KiB by default);
 - sets direction forward and enables interrupts;
 - calls one bounded non-DOS C worker step;
 - disables interrupts, restores the exact original stack, clears active state.
@@ -59,10 +59,13 @@ worker. The `INT 08h` and `INT 28h` entries share one active flag. Packet IRQs
 may fill the single receive buffer while the worker runs; an already-ready
 frame is dropped.
 
-The current build measures a 32 KiB private stack and retains the exact
-linker-derived PSP extent (about 74 KiB in the DOSBox-X build). The stack is
-guarded and its high-water mark is reported by the resident query; a smaller
-capacity will be selected after the full workload is measured.
+The stock build uses a guarded 32 KiB private stack and retains the exact
+linker-derived PSP extent. A custom build can use an even byte count from
+4,096 to 32,768, for example `make -C dos WATCOM=/path/to/watcom
+RATSR_STACK_SIZE=4096 all`. The setting changes `RA-RES.EXE`, not the
+loader or its startup stack. Check capacity, guard and high-water use with
+`RA-TSR` after representative work on the target PC before relying on a
+smaller stack.
 
 ### `INT 28h` DOS-idle entry
 
